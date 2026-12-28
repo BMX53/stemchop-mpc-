@@ -1,0 +1,1874 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>StemChop MPC — Zero-Dependency Hardware Sampler</title>
+  <style>
+    :root {
+      --bg-chassis: #141416;
+      --bg-panel: #1e1e22;
+      --bg-panel-deep: #18181b;
+      --border: #2f2f37;
+      --border-hi: #42424d;
+      --text-main: #f0f0f4;
+      --text-dim: #9a9aa6;
+      --oled-bg: #080b0e;
+      --led-red: #ef4444;
+      --led-amber: #f59e0b;
+      --led-cyan: #06b6d4;
+      --led-green: #10b981;
+      --pad-bg: #25252b;
+      --pad-top: #2c2c34;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background:
+        radial-gradient(circle at 50% 0%, #24242a 0%, #141416 55%, #0d0d0f 100%);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      min-height: 100vh;
+      padding: 12px;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    /* Hardware Chassis */
+    .mpc-chassis {
+      width: 100%;
+      max-width: 1280px;
+      background: linear-gradient(180deg, #1f1f24 0%, #16161a 100%);
+      border: 1px solid #383842;
+      border-radius: 16px;
+      padding: 16px;
+      box-shadow:
+        0 24px 60px rgba(0, 0, 0, 0.75),
+        inset 0 1px 0 rgba(255, 255, 255, 0.08),
+        inset 0 -2px 0 rgba(0, 0, 0, 0.5);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    /* Header Bar */
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, var(--led-amber), var(--led-red));
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 3px;
+      padding: 6px;
+      box-shadow: 0 0 14px rgba(245, 158, 11, 0.35);
+    }
+
+    .brand-icon span {
+      background: rgba(255, 255, 255, 0.9);
+      border-radius: 2px;
+    }
+
+    .brand-title {
+      font-size: 1.15rem;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+    }
+
+    .brand-title .accent {
+      color: var(--led-amber);
+    }
+
+    .brand-sub {
+      font-size: 0.68rem;
+      color: var(--text-dim);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .status-pill {
+      flex: 1;
+      min-width: 210px;
+      max-width: 460px;
+      background: var(--oled-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.74rem;
+      color: #d4d4dc;
+    }
+
+    .status-led {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--led-green);
+      box-shadow: 0 0 8px var(--led-green);
+      flex-shrink: 0;
+    }
+
+    .master-ctrl {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg-panel-deep);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 0.72rem;
+    }
+
+    /* Generic Panel */
+    .panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+    }
+
+    .panel-title {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-dim);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+
+    /* Buttons */
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border-hi);
+      background: linear-gradient(180deg, #32323c 0%, #24242b 100%);
+      color: var(--text-main);
+      border-radius: 7px;
+      padding: 7px 12px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      cursor: pointer;
+      transition: transform 0.06s ease, filter 0.12s ease, border-color 0.12s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      white-space: nowrap;
+      user-select: none;
+    }
+
+    .btn:hover { filter: brightness(1.12); }
+    .btn:active { transform: translateY(1px); }
+
+    .btn-amber {
+      background: linear-gradient(180deg, #f59e0b 0%, #d97706 100%);
+      border-color: #fbbf24;
+      color: #111;
+    }
+
+    .btn-cyan {
+      background: linear-gradient(180deg, #06b6d4 0%, #0891b2 100%);
+      border-color: #22d3ee;
+      color: #081214;
+    }
+
+    .btn-green {
+      background: linear-gradient(180deg, #10b981 0%, #059669 100%);
+      border-color: #34d399;
+      color: #061812;
+    }
+
+    .btn-red {
+      background: linear-gradient(180deg, #ef4444 0%, #dc2626 100%);
+      border-color: #f87171;
+      color: #fff;
+    }
+
+    .btn-sm {
+      padding: 5px 9px;
+      font-size: 0.68rem;
+    }
+
+    .btn.active-toggle {
+      border-color: var(--led-amber);
+      background: rgba(245, 158, 11, 0.22);
+      color: var(--led-amber);
+      box-shadow: 0 0 10px rgba(245, 158, 11, 0.25);
+    }
+
+    /* Hardware Range Sliders */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      border-radius: 999px;
+      background: #0d0d10;
+      border: 1px solid #30303a;
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 18px;
+      border-radius: 3px;
+      background: linear-gradient(180deg, #f4f4f8 0%, #9b9ba8 100%);
+      border: 1px solid #121216;
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.7);
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 14px;
+      height: 18px;
+      border-radius: 3px;
+      background: linear-gradient(180deg, #f4f4f8 0%, #9b9ba8 100%);
+      border: 1px solid #121216;
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.7);
+    }
+
+    /* Input Row */
+    .input-row {
+      display: grid;
+      grid-template-columns: 1.2fr 1.2fr 0.7fr;
+      gap: 12px;
+    }
+
+    .drop-zone {
+      border: 2px dashed var(--border-hi);
+      background: var(--bg-panel-deep);
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .drop-zone.drag-over {
+      border-color: var(--led-cyan);
+      background: rgba(6, 182, 212, 0.1);
+    }
+
+    .drop-text {
+      min-width: 0;
+    }
+
+    .drop-text strong {
+      display: block;
+      font-size: 0.78rem;
+      margin-bottom: 2px;
+    }
+
+    .drop-text span {
+      display: block;
+      font-size: 0.68rem;
+      color: var(--text-dim);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .yt-box {
+      background: var(--bg-panel-deep);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .yt-input-row {
+      display: flex;
+      gap: 6px;
+    }
+
+    .yt-input {
+      flex: 1;
+      min-width: 0;
+      background: #0d0d10;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 9px;
+      color: var(--text-main);
+      font-size: 0.72rem;
+      outline: none;
+    }
+
+    .yt-input:focus {
+      border-color: var(--led-red);
+    }
+
+    .yt-note {
+      font-size: 0.64rem;
+      color: var(--text-dim);
+      line-height: 1.3;
+    }
+
+    .demo-btn-wrap {
+      display: flex;
+    }
+
+    .demo-btn-wrap .btn {
+      width: 100%;
+      flex-direction: column;
+      gap: 3px;
+      padding: 10px;
+      font-size: 0.8rem;
+    }
+
+    .demo-btn-wrap small {
+      font-size: 0.62rem;
+      font-weight: 600;
+      opacity: 0.85;
+    }
+
+    /* Main Workspace Grid */
+    .workspace {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      gap: 14px;
+    }
+
+    .left-col, .right-col {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    /* OLED Display */
+    .oled-panel {
+      background: var(--oled-bg);
+      border: 1px solid #2b323b;
+      border-radius: 12px;
+      padding: 12px;
+      box-shadow: inset 0 2px 16px rgba(0, 0, 0, 0.9), 0 0 24px rgba(6, 182, 212, 0.06);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .oled-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .oled-badge {
+      font-size: 0.64rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--led-cyan);
+      background: rgba(6, 182, 212, 0.12);
+      border: 1px solid rgba(6, 182, 212, 0.35);
+      border-radius: 4px;
+      padding: 2px 7px;
+    }
+
+    .canvas-wrap {
+      position: relative;
+      width: 100%;
+      height: 165px;
+      background: #040608;
+      border: 1px solid #1b242e;
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    #waveformCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: crosshair;
+      touch-action: none;
+    }
+
+    .canvas-empty {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.72rem;
+      color: #525d6b;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      pointer-events: none;
+      text-align: center;
+      padding: 10px;
+    }
+
+    .slicer-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-top: 8px;
+      border-top: 1px solid #172029;
+    }
+
+    .ctrl-inline {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.7rem;
+      color: var(--text-dim);
+    }
+
+    /* 4-Band Stem Filter Bank */
+    .stem-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+
+    .stem-card {
+      background: var(--bg-panel-deep);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .stem-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+    }
+
+    .stem-name {
+      font-size: 0.7rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .stem-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+    }
+
+    .stem-freq {
+      font-size: 0.6rem;
+      color: var(--text-dim);
+    }
+
+    .stem-btns {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+    }
+
+    .stem-btn {
+      border: 1px solid var(--border);
+      background: #121216;
+      color: var(--text-dim);
+      border-radius: 4px;
+      padding: 4px 0;
+      font-size: 0.64rem;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .stem-btn.muted {
+      background: var(--led-red);
+      border-color: #f87171;
+      color: #fff;
+    }
+
+    .stem-btn.soloed {
+      background: var(--led-amber);
+      border-color: #fcd34d;
+      color: #111;
+    }
+
+    /* Selected Pad Inspector */
+    .inspector-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-top: 8px;
+    }
+
+    .insp-item {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 0.68rem;
+      color: var(--text-dim);
+    }
+
+    .insp-head {
+      display: flex;
+      justify-content: space-between;
+    }
+
+    /* 4x4 MPC Pad Grid */
+    .pad-grid-panel {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .pad-legend {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      font-size: 0.6rem;
+      margin-left: auto;
+    }
+
+    .legend-tag {
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-weight: 700;
+      border: 1px solid transparent;
+    }
+
+    .pad-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      flex: 1;
+      margin-top: 4px;
+    }
+
+    .mpc-pad {
+      position: relative;
+      background: linear-gradient(145deg, var(--pad-top) 0%, var(--pad-bg) 100%);
+      border: 2px solid #353540;
+      border-radius: 10px;
+      padding: 9px;
+      min-height: 82px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      text-align: left;
+      color: var(--text-main);
+      cursor: pointer;
+      box-shadow:
+        0 5px 0 #0c0c0f,
+        0 8px 14px rgba(0, 0, 0, 0.55),
+        inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      transition: transform 0.05s ease, box-shadow 0.05s ease;
+      user-select: none;
+      touch-action: manipulation;
+    }
+
+    .mpc-pad:active, .mpc-pad.pad-hit {
+      transform: translateY(3px);
+      box-shadow:
+        0 2px 0 #0c0c0f,
+        inset 0 0 20px var(--pad-glow, rgba(245, 158, 11, 0.6));
+    }
+
+    .mpc-pad.pad-selected {
+      outline: 2px solid #ffffff;
+      outline-offset: 1px;
+    }
+
+    .mpc-pad.cat-kick { --pad-color: #ef4444; --pad-glow: rgba(239, 68, 68, 0.65); border-color: rgba(239, 68, 68, 0.6); }
+    .mpc-pad.cat-snare { --pad-color: #f59e0b; --pad-glow: rgba(245, 158, 11, 0.65); border-color: rgba(245, 158, 11, 0.6); }
+    .mpc-pad.cat-hat { --pad-color: #06b6d4; --pad-glow: rgba(6, 182, 212, 0.65); border-color: rgba(6, 182, 212, 0.6); }
+    .mpc-pad.cat-loop { --pad-color: #10b981; --pad-glow: rgba(16, 185, 129, 0.65); border-color: rgba(16, 185, 129, 0.6); }
+
+    .pad-top-row, .pad-bot-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      width: 100%;
+    }
+
+    .pad-id {
+      font-size: 0.66rem;
+      color: var(--text-dim);
+      font-weight: 700;
+    }
+
+    .pad-led {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--pad-color, #52525e);
+      box-shadow: 0 0 8px var(--pad-color, transparent);
+    }
+
+    .pad-name {
+      font-size: 0.72rem;
+      font-weight: 700;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      width: 100%;
+    }
+
+    .pad-time {
+      font-size: 0.6rem;
+      color: var(--text-dim);
+    }
+
+    .pad-key {
+      font-size: 0.6rem;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: rgba(0, 0, 0, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #d4d4dc;
+    }
+
+    /* Sequencer Section */
+    .seq-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 10px;
+    }
+
+    .seq-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .seq-scroll {
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+
+    .seq-grid {
+      min-width: 720px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .seq-row {
+      display: grid;
+      grid-template-columns: 120px repeat(16, 1fr);
+      gap: 4px;
+      align-items: center;
+    }
+
+    .seq-label {
+      background: var(--bg-panel-deep);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 5px 7px;
+      font-size: 0.64rem;
+      font-weight: 700;
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    .seq-label.is-selected {
+      border-color: #fff;
+    }
+
+    .step-btn {
+      height: 28px;
+      border-radius: 4px;
+      border: 1px solid #2b2b34;
+      background: #141419;
+      cursor: pointer;
+      transition: transform 0.05s ease;
+    }
+
+    .step-btn.beat-start {
+      background: #1e1e26;
+      border-color: #3a3a46;
+    }
+
+    .step-btn.active {
+      border-color: rgba(255, 255, 255, 0.7);
+      box-shadow: 0 0 8px var(--step-color, var(--led-amber));
+      background: var(--step-color, var(--led-amber));
+    }
+
+    .step-btn.playhead {
+      outline: 2px solid #fff;
+      outline-offset: -1px;
+    }
+
+    /* Responsive Breakpoints */
+    @media (max-width: 980px) {
+      .input-row { grid-template-columns: 1fr; }
+      .workspace { grid-template-columns: 1fr; }
+      .stem-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    @media (max-width: 560px) {
+      body { padding: 6px; }
+      .mpc-chassis { padding: 10px; border-radius: 12px; }
+      .pad-grid { gap: 7px; }
+      .mpc-pad { min-height: 70px; padding: 7px; }
+      .inspector-grid { grid-template-columns: 1fr; }
+      .canvas-wrap { height: 140px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="mpc-chassis">
+    <!-- Top Header -->
+    <header class="header">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <span></span><span></span><span></span><span></span>
+        </div>
+        <div>
+          <div class="brand-title">STEMCHOP <span class="accent">MPC</span></div>
+          <div class="brand-sub mono">Zero-Dependency • 100% Client-Side Web Audio</div>
+        </div>
+      </div>
+
+      <div class="status-pill mono" role="status" aria-live="polite">
+        <span class="status-led" id="statusLed"></span>
+        <span id="statusText">Ready. Click "Load Demo Breakbeat" or drop an audio file.</span>
+      </div>
+
+      <div class="master-ctrl mono">
+        <label for="masterVol">MASTER</label>
+        <input id="masterVol" type="range" min="0" max="1" step="0.01" value="0.85" style="width:86px" />
+        <span id="masterVolVal" style="color:var(--led-amber);width:32px;text-align:right">85%</span>
+      </div>
+    </header>
+
+    <!-- 1. Audio Input Row -->
+    <section class="input-row">
+      <div class="drop-zone" id="dropZone" tabindex="0" role="button" aria-label="Drop audio file or browse">
+        <div class="drop-text">
+          <strong>Drop MP3 / WAV / OGG / FLAC</strong>
+          <span class="mono" id="fileNameLabel">No audio file loaded yet</span>
+        </div>
+        <input id="fileInput" type="file" accept="audio/*" hidden />
+        <button class="btn btn-sm" type="button" id="browseBtn">Browse</button>
+      </div>
+
+      <div class="yt-box">
+        <div class="yt-input-row">
+          <input id="ytUrlInput" class="yt-input mono" type="text" placeholder="Optional YouTube URL (CORS/DRM blocks direct browser fetch)" />
+          <button class="btn btn-sm btn-red" type="button" id="ytDemoBtn">Use Demo</button>
+        </div>
+        <div class="yt-note">
+          Honest notice: Browsers block direct YouTube audio streams due to CORS/DRM. Download a WAV/MP3 first, or click <strong>Load Demo Breakbeat</strong> to test immediately.
+        </div>
+      </div>
+
+      <div class="demo-btn-wrap">
+        <button class="btn btn-amber" type="button" id="loadDemoBtn">
+          <span>▶ Load Demo Breakbeat</span>
+          <small class="mono">OfflineAudioContext 2-Bar Synth</small>
+        </button>
+      </div>
+    </section>
+
+    <!-- Main Workspace -->
+    <div class="workspace">
+      <!-- Left Column -->
+      <div class="left-col">
+        <!-- OLED Waveform & Slicer -->
+        <section class="oled-panel">
+          <div class="oled-header">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <span class="oled-badge mono">OLED Waveform & Slicer</span>
+              <span class="mono" id="audioMeta" style="font-size:0.68rem;color:var(--text-dim)">0.00s • 0 slices</span>
+            </div>
+            <div style="display:flex;gap:6px">
+              <button class="btn btn-sm" type="button" id="previewBtn">▶ Mix</button>
+              <button class="btn btn-sm" type="button" id="stopPreviewBtn">■ Stop</button>
+            </div>
+          </div>
+
+          <div class="canvas-wrap">
+            <canvas id="waveformCanvas"></canvas>
+            <div class="canvas-empty mono" id="canvasEmpty">
+              Load Demo Breakbeat or Drop an Audio File to Visualize & Slice
+            </div>
+          </div>
+
+          <div class="slicer-bar">
+            <div class="ctrl-inline mono" style="flex:1;min-width:190px">
+              <label for="sensSlider">SENSITIVITY</label>
+              <input id="sensSlider" type="range" min="1" max="100" step="1" value="55" style="flex:1;max-width:160px" />
+              <span id="sensVal" style="color:var(--led-cyan);width:32px">55%</span>
+            </div>
+            <button class="btn btn-cyan btn-sm" type="button" id="autoSliceBtn">⚡ Auto-Slice & Assign</button>
+          </div>
+          <div class="mono" style="font-size:0.62rem;color:#6d7885">
+            Tip: Click waveform to preview slice • Shift+Click (or toggle Nudge) to set selected pad's start point.
+          </div>
+        </section>
+
+        <!-- 2. 4-Band Stem Filter Bank -->
+        <section class="panel">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+            <div class="panel-title" style="margin-bottom:0">
+              <span class="stem-dot" style="background:var(--led-amber)"></span>
+              4-Band Stem Filter Bank (Real-Time EQ Crossover)
+            </div>
+            <button class="btn btn-sm" type="button" id="resetStemsBtn">Reset</button>
+          </div>
+          <div class="stem-grid" id="stemGrid"></div>
+        </section>
+
+        <!-- 4. Selected Pad Inspector -->
+        <section class="panel">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px">
+            <div class="panel-title" style="margin-bottom:0">
+              <span class="stem-dot" id="inspDot" style="background:var(--led-amber)"></span>
+              <span id="inspTitle" class="mono">PAD A01 — EMPTY</span>
+              <span id="inspRange" class="mono" style="font-size:0.65rem;color:var(--text-dim)">(0.00s → 0.00s)</span>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button class="btn btn-sm" type="button" id="nudgeModeBtn">Nudge Start: OFF</button>
+              <button class="btn btn-sm" type="button" id="chokeBtn">Choke Group: OFF</button>
+            </div>
+          </div>
+          <div class="inspector-grid mono">
+            <div class="insp-item">
+              <div class="insp-head"><span>PAD VOL</span><span id="padVolVal" style="color:var(--led-amber)">100%</span></div>
+              <input id="padVolSlider" type="range" min="0" max="1.5" step="0.01" value="1" />
+            </div>
+            <div class="insp-item">
+              <div class="insp-head"><span>PITCH</span><span id="padPitchVal" style="color:var(--led-cyan)">0st</span></div>
+              <input id="padPitchSlider" type="range" min="0.5" max="2.0" step="0.01" value="1" />
+            </div>
+            <div class="insp-item">
+              <div class="insp-head"><span>DECAY</span><span id="padDecayVal" style="color:var(--led-green)">100%</span></div>
+              <input id="padDecaySlider" type="range" min="0.1" max="1.0" step="0.01" value="1" />
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Right Column: 4x4 MPC Pads -->
+      <section class="panel pad-grid-panel">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:8px">
+          <div class="panel-title" style="margin-bottom:0">Bank A • 4x4 Drum Pads</div>
+          <div class="pad-legend mono">
+            <span class="legend-tag" style="color:#f87171;border-color:rgba(239,68,68,0.4)">KICK</span>
+            <span class="legend-tag" style="color:#fbbf24;border-color:rgba(245,158,11,0.4)">SNARE</span>
+            <span class="legend-tag" style="color:#22d3ee;border-color:rgba(6,182,212,0.4)">HAT</span>
+            <span class="legend-tag" style="color:#34d399;border-color:rgba(16,185,129,0.4)">LOOP</span>
+          </div>
+        </div>
+        <div class="pad-grid" id="padGrid"></div>
+        <div class="mono" style="font-size:0.62rem;color:var(--text-dim);margin-top:8px;text-align:center">
+          Keyboard: 1-4 / Q-R / A-F / Z-V • Touch & Mouse Velocity-Ready
+        </div>
+      </section>
+    </div>
+
+    <!-- 5. 16-Step Sequencer & WAV Export -->
+    <section class="panel">
+      <div class="seq-toolbar">
+        <div class="seq-group">
+          <button class="btn btn-green" type="button" id="seqPlayBtn">▶ Play</button>
+          <button class="btn" type="button" id="seqStopBtn">■ Stop</button>
+          <button class="btn btn-amber" type="button" id="autoGrooveBtn">✦ Auto-Generate Loop</button>
+          <button class="btn btn-sm" type="button" id="seqViewToggleBtn">View: 8 Pads</button>
+          <button class="btn btn-sm" type="button" id="seqClearBtn">Clear</button>
+        </div>
+
+        <div class="seq-group mono" style="font-size:0.7rem">
+          <div class="ctrl-inline">
+            <label for="bpmSlider">BPM</label>
+            <input id="bpmSlider" type="range" min="60" max="180" step="1" value="110" style="width:82px" />
+            <span id="bpmVal" style="color:var(--led-amber);width:28px">110</span>
+          </div>
+          <div class="ctrl-inline">
+            <label for="swingSlider">SWING</label>
+            <input id="swingSlider" type="range" min="0" max="75" step="1" value="12" style="width:72px" />
+            <span id="swingVal" style="color:var(--led-cyan);width:30px">12%</span>
+          </div>
+          <button class="btn btn-cyan" type="button" id="exportWavBtn">↓ Export WAV</button>
+        </div>
+      </div>
+
+      <div class="seq-scroll">
+        <div class="seq-grid" id="seqGrid"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      // ============================================================
+      // StemChop MPC — Zero-Dependency Web Audio Engine
+      // ============================================================
+      let audioCtx = null;
+      let masterGain = null;
+      let originalBuffer = null;
+      let previewNode = null;
+      let previewStartTime = 0;
+      let playheadRaf = null;
+      let nudgeMode = false;
+
+      // 4-Band Stem Crossover Approximation
+      const stems = [
+        { id: "low", label: "Drums/Low", freqLabel: "LPF ~180Hz", color: "#ef4444", type: "lowpass", freq: 180, q: 0.7, vol: 1.0, mute: false, solo: false },
+        { id: "bass", label: "Bass/Sub", freqLabel: "BPF 80-280Hz", color: "#f97316", type: "bandpass", freq: 170, q: 0.85, vol: 0.9, mute: false, solo: false },
+        { id: "mids", label: "Mids/Vox", freqLabel: "BPF 280-3.5k", color: "#f59e0b", type: "bandpass", freq: 1350, q: 0.65, vol: 0.85, mute: false, solo: false },
+        { id: "highs", label: "Highs/Perc", freqLabel: "HPF ~3.5kHz", color: "#06b6d4", type: "highpass", freq: 3500, q: 0.7, vol: 0.95, mute: false, solo: false }
+      ];
+
+      const padKeys = ["1","2","3","4","Q","W","E","R","A","S","D","F","Z","X","C","V"];
+      const catColor = { kick: "#ef4444", snare: "#f59e0b", hat: "#06b6d4", loop: "#10b981" };
+
+      const pads = Array.from({ length: 16 }, (_, i) => ({
+        index: i,
+        id: `A${String(i + 1).padStart(2, "0")}`,
+        key: padKeys[i],
+        name: "Empty",
+        category: i < 4 ? "kick" : i < 8 ? "snare" : i < 12 ? "hat" : "loop",
+        start: 0,
+        end: 0,
+        vol: 1.0,
+        pitch: 1.0,
+        decay: 1.0,
+        choke: false,
+        buffer: null,
+        activeNode: null
+      }));
+
+      let selectedPad = 0;
+      let slices = [];
+      let singlePadSeqView = false;
+
+      // 16-step sequencer state (all 16 pads stored)
+      const STEPS = 16;
+      let seqMatrix = Array.from({ length: 16 }, () => Array(STEPS).fill(false));
+      let isPlayingSeq = false;
+      let currentStep = 0;
+      let seqTimer = null;
+      let bpm = 110;
+      let swingPct = 12;
+
+      const $ = (id) => document.getElementById(id);
+
+      function setStatus(msg, color = "#10b981") {
+        $("statusText").textContent = msg;
+        $("statusLed").style.background = color;
+        $("statusLed").style.boxShadow = `0 0 8px ${color}`;
+      }
+
+      function ensureCtx() {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AC();
+          masterGain = audioCtx.createGain();
+          masterGain.gain.value = parseFloat($("masterVol").value);
+          masterGain.connect(audioCtx.destination);
+        }
+        if (audioCtx.state === "suspended") {
+          audioCtx.resume();
+        }
+        return audioCtx;
+      }
+
+      // Effective gain for a stem given Mute/Solo toggles
+      function getStemGain(stem) {
+        const anySolo = stems.some((s) => s.solo);
+        if (anySolo) return stem.solo ? stem.vol : 0;
+        return stem.mute ? 0 : stem.vol;
+      }
+
+      function routeThroughStems(ctx, source, dest) {
+        stems.forEach((stem) => {
+          const g = getStemGain(stem);
+          if (g <= 0.001) return;
+          const filter = ctx.createBiquadFilter();
+          filter.type = stem.type;
+          filter.frequency.value = stem.freq;
+          filter.Q.value = stem.q;
+
+          const gain = ctx.createGain();
+          gain.gain.value = g * 0.72;
+
+          source.connect(filter);
+          filter.connect(gain);
+          gain.connect(dest);
+        });
+      }
+
+      // ============================================================
+      // Render UI Components
+      // ============================================================
+      function renderStems() {
+        const grid = $("stemGrid");
+        grid.innerHTML = "";
+        stems.forEach((stem, idx) => {
+          const el = document.createElement("div");
+          el.className = "stem-card";
+          el.innerHTML = `
+            <div class="stem-head">
+              <div class="stem-name"><span class="stem-dot" style="background:${stem.color}"></span>${stem.label}</div>
+              <span class="mono" style="font-size:0.62rem;color:var(--text-dim)" id="stemVal-${idx}">${Math.round(stem.vol * 100)}%</span>
+            </div>
+            <div class="stem-freq mono">${stem.freqLabel}</div>
+            <input type="range" min="0" max="1.5" step="0.01" value="${stem.vol}" data-stem-vol="${idx}" />
+            <div class="stem-btns">
+              <button type="button" class="stem-btn ${stem.mute ? "muted" : ""}" data-stem-mute="${idx}">M</button>
+              <button type="button" class="stem-btn ${stem.solo ? "soloed" : ""}" data-stem-solo="${idx}">S</button>
+            </div>
+          `;
+          grid.appendChild(el);
+        });
+
+        grid.querySelectorAll("[data-stem-vol]").forEach((input) => {
+          input.addEventListener("input", (e) => {
+            const idx = +e.target.dataset.stemVol;
+            stems[idx].vol = parseFloat(e.target.value);
+            $(`stemVal-${idx}`).textContent = `${Math.round(stems[idx].vol * 100)}%`;
+          });
+        });
+        grid.querySelectorAll("[data-stem-mute]").forEach((btn) => {
+          btn.addEventListener("click", (e) => {
+            const idx = +e.target.dataset.stemMute;
+            stems[idx].mute = !stems[idx].mute;
+            renderStems();
+          });
+        });
+        grid.querySelectorAll("[data-stem-solo]").forEach((btn) => {
+          btn.addEventListener("click", (e) => {
+            const idx = +e.target.dataset.stemSolo;
+            stems[idx].solo = !stems[idx].solo;
+            renderStems();
+          });
+        });
+      }
+
+      function renderPads() {
+        const grid = $("padGrid");
+        grid.innerHTML = "";
+        pads.forEach((pad, idx) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.id = `pad-${idx}`;
+          btn.className = `mpc-pad cat-${pad.category} ${idx === selectedPad ? "pad-selected" : ""}`;
+          btn.innerHTML = `
+            <div class="pad-top-row">
+              <span class="pad-id mono">${pad.id}</span>
+              <span class="pad-led"></span>
+            </div>
+            <div>
+              <div class="pad-name">${pad.name}</div>
+              <div class="pad-time mono">${pad.buffer ? `${pad.start.toFixed(2)}s` : "Unassigned"}</div>
+            </div>
+            <div class="pad-bot-row">
+              <span class="pad-key mono">${pad.key}</span>
+              ${pad.choke ? '<span class="mono" style="font-size:0.58rem;color:var(--led-amber);font-weight:700">CHK</span>' : ""}
+            </div>
+          `;
+          btn.addEventListener("pointerdown", (e) => {
+            e.preventDefault();
+            selectPad(idx);
+            triggerPad(idx);
+          });
+          grid.appendChild(btn);
+        });
+        updateInspector();
+      }
+
+      function selectPad(idx) {
+        selectedPad = idx;
+        document.querySelectorAll(".mpc-pad").forEach((el, i) => {
+          el.classList.toggle("pad-selected", i === idx);
+        });
+        updateInspector();
+        drawWaveform();
+        if (singlePadSeqView) renderSequencer();
+        else {
+          document.querySelectorAll(".seq-label").forEach((el, i) => {
+            el.classList.toggle("is-selected", i === idx);
+          });
+        }
+      }
+
+      function updateInspector() {
+        const pad = pads[selectedPad];
+        $("inspDot").style.background = catColor[pad.category] || "#f59e0b";
+        $("inspTitle").textContent = `PAD ${pad.id} — ${pad.name.toUpperCase()}`;
+        $("inspRange").textContent = pad.buffer ? `(${pad.start.toFixed(2)}s → ${pad.end.toFixed(2)}s)` : "(0.00s → 0.00s)";
+        $("padVolSlider").value = pad.vol;
+        $("padVolVal").textContent = `${Math.round(pad.vol * 100)}%`;
+        $("padPitchSlider").value = pad.pitch;
+        const st = Math.round(12 * Math.log2(pad.pitch));
+        $("padPitchVal").textContent = `${st >= 0 ? "+" : ""}${st}st`;
+        $("padDecaySlider").value = pad.decay;
+        $("padDecayVal").textContent = `${Math.round(pad.decay * 100)}%`;
+
+        $("chokeBtn").textContent = `Choke Group: ${pad.choke ? "ON" : "OFF"}`;
+        $("chokeBtn").classList.toggle("active-toggle", pad.choke);
+
+        $("nudgeModeBtn").textContent = `Nudge Start: ${nudgeMode ? "ON" : "OFF"}`;
+        $("nudgeModeBtn").classList.toggle("active-toggle", nudgeMode);
+      }
+
+      function triggerPad(idx, scheduleTime = null, targetCtx = null, targetDest = null) {
+        const pad = pads[idx];
+        const ctx = targetCtx || ensureCtx();
+        const dest = targetDest || masterGain;
+
+        if (!targetCtx) {
+          const el = $(`pad-${idx}`);
+          if (el) {
+            el.classList.add("pad-hit");
+            setTimeout(() => el.classList.remove("pad-hit"), 110);
+          }
+        }
+
+        if (!pad.buffer) return;
+
+        // Classic MPC choke group: cut off other active choked pads
+        if (pad.choke && !targetCtx) {
+          pads.forEach((p) => {
+            if (p.choke && p.activeNode) {
+              try { p.activeNode.stop(); } catch (_) {}
+              p.activeNode = null;
+            }
+          });
+        }
+
+        const src = ctx.createBufferSource();
+        src.buffer = pad.buffer;
+        src.playbackRate.value = pad.pitch;
+
+        const dur = Math.max(0.04, (pad.end - pad.start) * pad.decay);
+        const startAt = scheduleTime !== null ? scheduleTime : ctx.currentTime;
+
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(pad.vol, startAt);
+        env.gain.setValueAtTime(pad.vol, startAt + dur * 0.72);
+        env.gain.exponentialRampToValueAtTime(0.001, startAt + dur);
+        env.connect(dest);
+
+        routeThroughStems(ctx, src, env);
+
+        src.start(startAt, pad.start, dur + 0.02);
+
+        if (!targetCtx) {
+          pad.activeNode = src;
+          src.onended = () => {
+            if (pad.activeNode === src) pad.activeNode = null;
+          };
+        }
+      }
+
+      // ============================================================
+      // Procedural 2-Bar Demo Breakbeat (OfflineAudioContext)
+      // ============================================================
+      async function loadDemoBreakbeat() {
+        const ctx = ensureCtx();
+        setStatus("Synthesizing 2-bar multi-element breakbeat...", "#f59e0b");
+        const sr = ctx.sampleRate;
+        const beatSec = 60 / 110;
+        const duration = beatSec * 8;
+        const offline = new OfflineAudioContext(2, Math.floor(sr * duration), sr);
+
+        // Shared noise buffer for snare/hats/perc
+        const noiseBuf = offline.createBuffer(1, Math.floor(sr * 0.25), sr);
+        const nd = noiseBuf.getChannelData(0);
+        for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+
+        // Kick drum
+        [0, 1.5, 2, 4, 5.5, 6, 6.75].forEach((b) => {
+          const t = b * beatSec;
+          const osc = offline.createOscillator();
+          const g = offline.createGain();
+          osc.frequency.setValueAtTime(150, t);
+          osc.frequency.exponentialRampToValueAtTime(42, t + 0.13);
+          g.gain.setValueAtTime(0.95, t);
+          g.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
+          osc.connect(g);
+          g.connect(offline.destination);
+          osc.start(t);
+          osc.stop(t + 0.28);
+        });
+
+        // Snare drum
+        [1, 3, 5, 7].forEach((b) => {
+          const t = b * beatSec;
+          const src = offline.createBufferSource();
+          src.buffer = noiseBuf;
+          const bp = offline.createBiquadFilter();
+          bp.type = "bandpass";
+          bp.frequency.value = 1750;
+          bp.Q.value = 0.8;
+          const g = offline.createGain();
+          g.gain.setValueAtTime(0.75, t);
+          g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+          src.connect(bp);
+          bp.connect(g);
+          g.connect(offline.destination);
+          src.start(t);
+
+          const body = offline.createOscillator();
+          const bg = offline.createGain();
+          body.frequency.setValueAtTime(215, t);
+          body.frequency.exponentialRampToValueAtTime(110, t + 0.08);
+          bg.gain.setValueAtTime(0.45, t);
+          bg.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+          body.connect(bg);
+          bg.connect(offline.destination);
+          body.start(t);
+          body.stop(t + 0.12);
+        });
+
+        // Hi-hats
+        for (let i = 0; i < 16; i++) {
+          const t = i * (beatSec / 2);
+          const src = offline.createBufferSource();
+          src.buffer = noiseBuf;
+          const hp = offline.createBiquadFilter();
+          hp.type = "highpass";
+          hp.frequency.value = 6800;
+          const g = offline.createGain();
+          g.gain.setValueAtTime(i % 2 === 0 ? 0.26 : 0.15, t);
+          g.gain.exponentialRampToValueAtTime(0.001, t + (i === 14 ? 0.15 : 0.045));
+          src.connect(hp);
+          hp.connect(g);
+          g.connect(offline.destination);
+          src.start(t);
+        }
+
+        // Sub Bass Groove
+        [55, 55, 65.41, 73.42, 55, 55, 82.41, 73.42].forEach((freq, i) => {
+          const t = i * beatSec;
+          const osc = offline.createOscillator();
+          osc.type = "sawtooth";
+          const lp = offline.createBiquadFilter();
+          lp.type = "lowpass";
+          lp.frequency.setValueAtTime(480, t);
+          lp.frequency.exponentialRampToValueAtTime(160, t + beatSec * 0.55);
+          const g = offline.createGain();
+          osc.frequency.value = freq;
+          g.gain.setValueAtTime(0.28, t);
+          g.gain.exponentialRampToValueAtTime(0.001, t + beatSec * 0.7);
+          osc.connect(lp);
+          lp.connect(g);
+          g.connect(offline.destination);
+          osc.start(t);
+          osc.stop(t + beatSec * 0.72);
+        });
+
+        // Perc / Rimshot accents
+        [0.75, 2.5, 4.75, 6.25].forEach((b) => {
+          const t = b * beatSec;
+          const osc = offline.createOscillator();
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(860, t);
+          osc.frequency.exponentialRampToValueAtTime(420, t + 0.035);
+          const g = offline.createGain();
+          g.gain.setValueAtTime(0.2, t);
+          g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+          osc.connect(g);
+          g.connect(offline.destination);
+          osc.start(t);
+          osc.stop(t + 0.06);
+        });
+
+        originalBuffer = await offline.startRendering();
+        $("fileNameLabel").textContent = "Demo_Breakbeat_110BPM.wav";
+        $("canvasEmpty").style.display = "none";
+        autoSliceAndAssign();
+        autoGenerateLoop();
+        setStatus("Demo Breakbeat loaded, sliced across 16 pads & groove generated!", "#10b981");
+      }
+
+      // ============================================================
+      // Local File Upload / Decode
+      // ============================================================
+      async function loadAudioFile(file) {
+        if (!file) return;
+        try {
+          const ctx = ensureCtx();
+          setStatus(`Decoding ${file.name}...`, "#06b6d4");
+          const buf = await file.arrayBuffer();
+          originalBuffer = await ctx.decodeAudioData(buf);
+          $("fileNameLabel").textContent = `${file.name} (${originalBuffer.duration.toFixed(1)}s)`;
+          $("canvasEmpty").style.display = "none";
+          autoSliceAndAssign();
+          autoGenerateLoop();
+          setStatus(`Loaded ${file.name} — ready to chop & sequence!`, "#10b981");
+        } catch (err) {
+          console.error(err);
+          setStatus("Could not decode audio file. Try MP3, WAV, OGG, or FLAC.", "#ef4444");
+        }
+      }
+
+      // ============================================================
+      // Transient Auto-Slicer & Auto-Pad Assignment
+      // ============================================================
+      function autoSliceAndAssign() {
+        if (!originalBuffer) {
+          setStatus("Load Demo Breakbeat or drop an audio file first.", "#f59e0b");
+          return;
+        }
+        const sens = parseInt($("sensSlider").value, 10) / 100;
+        const data = originalBuffer.getChannelData(0);
+        const sr = originalBuffer.sampleRate;
+        const duration = originalBuffer.duration;
+
+        const winSize = Math.floor(sr * 0.02); // 20ms RMS window
+        const minGap = Math.floor(sr * 0.14);  // 140ms min slice gap
+        const energies = [];
+        let maxE = 0;
+
+        for (let i = 0; i < data.length; i += winSize) {
+          let sum = 0;
+          const end = Math.min(data.length, i + winSize);
+          for (let j = i; j < end; j++) sum += data[j] * data[j];
+          const rms = Math.sqrt(sum / (end - i));
+          energies.push({ sample: i, rms });
+          if (rms > maxE) maxE = rms;
+        }
+
+        const threshold = Math.max(0.015, (1 - sens) * maxE * 0.72);
+        const peaks = [0];
+
+        for (let i = 1; i < energies.length - 1; i++) {
+          const prev = energies[i - 1].rms;
+          const curr = energies[i].rms;
+          const next = energies[i + 1].rms;
+          if (curr > threshold && curr >= prev && curr >= next && energies[i].sample - peaks[peaks.length - 1] > minGap) {
+            peaks.push(energies[i].sample);
+            if (peaks.length >= 16) break;
+          }
+        }
+
+        // Fill up to 16 evenly if fewer transients detected
+        if (peaks.length < 16) {
+          const step = Math.floor(data.length / 16);
+          for (let k = 0; k < 16; k++) {
+            const p = k * step;
+            if (!peaks.some((x) => Math.abs(x - p) < step * 0.45)) peaks.push(p);
+          }
+          peaks.sort((a, b) => a - b);
+        }
+
+        const finalPeaks = peaks.slice(0, 16);
+        slices = [];
+
+        finalPeaks.forEach((sampleIdx, i) => {
+          const start = sampleIdx / sr;
+          const end = i < finalPeaks.length - 1 ? finalPeaks[i + 1] / sr : duration;
+          const category = classifySlice(data, sampleIdx, Math.floor(end * sr));
+          const names = { kick: "Kick/Low", snare: "Snare/Mid", hat: "Hat/High", loop: "Chop/Loop" };
+
+          pads[i].buffer = originalBuffer;
+          pads[i].start = start;
+          pads[i].end = Math.min(duration, Math.max(start + 0.08, end));
+          pads[i].category = category;
+          pads[i].name = `${names[category]} ${i + 1}`;
+          pads[i].choke = category === "hat";
+
+          slices.push({ start: pads[i].start, end: pads[i].end, padIndex: i, category });
+        });
+
+        $("audioMeta").textContent = `${duration.toFixed(2)}s • ${slices.length} slices`;
+        renderPads();
+        renderSequencer();
+        drawWaveform();
+      }
+
+      // Spectral/Zero-Crossing heuristic to classify slices
+      function classifySlice(data, startIdx, endIdx) {
+        const len = Math.min(endIdx - startIdx, 4096);
+        if (len <= 16) return "loop";
+        let zcr = 0;
+        for (let i = startIdx + 1; i < startIdx + len; i++) {
+          if ((data[i] >= 0 && data[i - 1] < 0) || (data[i] < 0 && data[i - 1] >= 0)) zcr++;
+        }
+        const rate = zcr / len;
+        if (rate < 0.055) return "kick";
+        if (rate < 0.16) return "snare";
+        if (rate < 0.36) return "hat";
+        return "loop";
+      }
+
+      // ============================================================
+      // OLED Canvas Waveform Drawing
+      // ============================================================
+      function drawWaveform(playheadSec = -1) {
+        const canvas = $("waveformCanvas");
+        const rect = canvas.parentElement.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = Math.max(100, Math.floor(rect.width * dpr));
+        canvas.height = Math.max(60, Math.floor(rect.height * dpr));
+        const ctx = canvas.getContext("2d");
+        ctx.scale(dpr, dpr);
+
+        const w = rect.width;
+        const h = rect.height;
+        ctx.clearRect(0, 0, w, h);
+
+        // Centerline
+        ctx.strokeStyle = "rgba(255,255,255,0.06)";
+        ctx.beginPath();
+        ctx.moveTo(0, h / 2);
+        ctx.lineTo(w, h / 2);
+        ctx.stroke();
+
+        if (!originalBuffer) return;
+
+        const data = originalBuffer.getChannelData(0);
+        const step = Math.ceil(data.length / w);
+        const amp = h / 2 - 10;
+
+        // Highlight selected pad region
+        const sel = pads[selectedPad];
+        if (sel && sel.buffer) {
+          const x1 = (sel.start / originalBuffer.duration) * w;
+          const x2 = (sel.end / originalBuffer.duration) * w;
+          ctx.fillStyle = "rgba(245, 158, 11, 0.16)";
+          ctx.fillRect(x1, 0, Math.max(2, x2 - x1), h);
+        }
+
+        // Draw waveform bars
+        ctx.fillStyle = "#06b6d4";
+        for (let i = 0; i < w; i++) {
+          let min = 1, max = -1;
+          const start = i * step;
+          for (let j = 0; j < step && start + j < data.length; j++) {
+            const v = data[start + j];
+            if (v < min) min = v;
+            if (v > max) max = v;
+          }
+          ctx.fillRect(i, (1 + min) * amp + 10, 1.5, Math.max(1, (max - min) * amp));
+        }
+
+        // Draw slice markers
+        slices.forEach((s) => {
+          const x = (s.start / originalBuffer.duration) * w;
+          const col = catColor[s.category] || "#f59e0b";
+          ctx.strokeStyle = col;
+          ctx.lineWidth = s.padIndex === selectedPad ? 2 : 1;
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, h);
+          ctx.stroke();
+
+          ctx.fillStyle = col;
+          ctx.font = "bold 9px monospace";
+          ctx.fillText(pads[s.padIndex].id, x + 3, 12);
+        });
+
+        // Draw real-time playhead
+        if (playheadSec >= 0 && playheadSec <= originalBuffer.duration) {
+          const px = (playheadSec / originalBuffer.duration) * w;
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(px, 0);
+          ctx.lineTo(px, h);
+          ctx.stroke();
+        }
+      }
+
+      $("waveformCanvas").addEventListener("click", (e) => {
+        if (!originalBuffer) return;
+        const rect = e.target.getBoundingClientRect();
+        const t = ((e.clientX - rect.left) / rect.width) * originalBuffer.duration;
+
+        if (nudgeMode || e.shiftKey) {
+          const p = pads[selectedPad];
+          p.buffer = originalBuffer;
+          p.start = Math.max(0, Math.min(originalBuffer.duration - 0.08, t));
+          if (p.end <= p.start + 0.05) p.end = Math.min(originalBuffer.duration, p.start + 0.25);
+          if (slices[selectedPad]) slices[selectedPad].start = p.start;
+          updateInspector();
+          drawWaveform();
+          triggerPad(selectedPad);
+          setStatus(`Nudged ${p.id} start point to ${p.start.toFixed(2)}s`, "#f59e0b");
+          return;
+        }
+
+        const hit = slices.find((s) => t >= s.start && t <= s.end) || slices[0];
+        if (hit) {
+          selectPad(hit.padIndex);
+          triggerPad(hit.padIndex);
+        }
+      });
+
+      // Full mix preview with playhead
+      function stopPreview() {
+        if (previewNode) {
+          try { previewNode.stop(); } catch (_) {}
+          previewNode = null;
+        }
+        cancelAnimationFrame(playheadRaf);
+        drawWaveform(-1);
+      }
+
+      $("previewBtn").addEventListener("click", () => {
+        if (!originalBuffer) {
+          setStatus("Load Demo Breakbeat or an audio file first.", "#f59e0b");
+          return;
+        }
+        const ctx = ensureCtx();
+        stopPreview();
+        const src = ctx.createBufferSource();
+        src.buffer = originalBuffer;
+        routeThroughStems(ctx, src, masterGain);
+        previewStartTime = ctx.currentTime;
+        src.start();
+        previewNode = src;
+        setStatus("Previewing full mix through 4-band stem filter bank...", "#06b6d4");
+
+        const loop = () => {
+          if (!previewNode) return;
+          const elapsed = ctx.currentTime - previewStartTime;
+          if (elapsed >= originalBuffer.duration) {
+            stopPreview();
+            return;
+          }
+          drawWaveform(elapsed);
+          playheadRaf = requestAnimationFrame(loop);
+        };
+        loop();
+      });
+
+      $("stopPreviewBtn").addEventListener("click", () => {
+        stopPreview();
+        setStatus("Mix preview stopped.", "#06b6d4");
+      });
+
+      // ============================================================
+      // 16-Step Sequencer & Auto-Groove Generator
+      // ============================================================
+      function renderSequencer() {
+        const grid = $("seqGrid");
+        grid.innerHTML = "";
+        const rows = singlePadSeqView ? [selectedPad] : Array.from({ length: 8 }, (_, i) => i);
+
+        rows.forEach((padIdx) => {
+          const pad = pads[padIdx];
+          const color = catColor[pad.category] || "#f59e0b";
+          const row = document.createElement("div");
+          row.className = "seq-row";
+
+          const label = document.createElement("button");
+          label.type = "button";
+          label.className = `seq-label mono ${padIdx === selectedPad ? "is-selected" : ""}`;
+          label.innerHTML = `<span class="stem-dot" style="background:${color}"></span>${pad.id} ${pad.name}`;
+          label.addEventListener("click", () => {
+            selectPad(padIdx);
+            triggerPad(padIdx);
+          });
+          row.appendChild(label);
+
+          for (let c = 0; c < STEPS; c++) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.dataset.step = c;
+            btn.style.setProperty("--step-color", color);
+            btn.className = `step-btn ${c % 4 === 0 ? "beat-start" : ""} ${seqMatrix[padIdx][c] ? "active" : ""}`;
+            btn.addEventListener("click", () => {
+              seqMatrix[padIdx][c] = !seqMatrix[padIdx][c];
+              btn.classList.toggle("active", seqMatrix[padIdx][c]);
+            });
+            row.appendChild(btn);
+          }
+          grid.appendChild(row);
+        });
+      }
+
+      function startSequencer() {
+        ensureCtx();
+        if (isPlayingSeq) return;
+        isPlayingSeq = true;
+        currentStep = 0;
+
+        const tick = () => {
+          if (!isPlayingSeq) return;
+          const baseMs = (60 / bpm / 4) * 1000;
+          const swingOffset = (currentStep % 2 === 1)
+            ? baseMs * (swingPct / 100) * 0.5
+            : -baseMs * (swingPct / 100) * 0.5;
+
+          document.querySelectorAll(".step-btn").forEach((b) => {
+            b.classList.toggle("playhead", +b.dataset.step === currentStep);
+          });
+
+          for (let r = 0; r < 16; r++) {
+            if (seqMatrix[r][currentStep]) triggerPad(r);
+          }
+
+          currentStep = (currentStep + 1) % STEPS;
+          seqTimer = setTimeout(tick, Math.max(35, baseMs + swingOffset));
+        };
+        tick();
+        setStatus(`Sequencer playing at ${bpm} BPM (Swing ${swingPct}%)`, "#10b981");
+      }
+
+      function stopSequencer() {
+        isPlayingSeq = false;
+        clearTimeout(seqTimer);
+        document.querySelectorAll(".step-btn").forEach((b) => b.classList.remove("playhead"));
+        setStatus("Sequencer stopped.", "#06b6d4");
+      }
+
+      // Intelligent Auto-Groove based on slice spectral category
+      function autoGenerateLoop() {
+        seqMatrix = Array.from({ length: 16 }, () => Array(STEPS).fill(false));
+        const kicks = pads.filter((p) => p.category === "kick").map((p) => p.index);
+        const snares = pads.filter((p) => p.category === "snare").map((p) => p.index);
+        const hats = pads.filter((p) => p.category === "hat").map((p) => p.index);
+
+        const kIdx = kicks[0] ?? 0;
+        const sIdx = snares[0] ?? 1;
+        const hIdx = hats[0] ?? 2;
+
+        // Kicks on 1, 9, plus syncopation
+        [0, 8].forEach((s) => (seqMatrix[kIdx][s] = true));
+        if (Math.random() > 0.3) seqMatrix[kIdx][6] = true;
+        if (Math.random() > 0.4) seqMatrix[kIdx][10] = true;
+        if (Math.random() > 0.5) seqMatrix[kIdx][14] = true;
+
+        // Snares on 5, 13 (indices 4, 12)
+        [4, 12].forEach((s) => (seqMatrix[sIdx][s] = true));
+
+        // Hats/perc on 8ths + off-beat accents
+        for (let s = 0; s < 16; s += 2) seqMatrix[hIdx][s] = true;
+        if (hats[1] !== undefined) {
+          [3, 7, 11, 15].forEach((s) => { if (Math.random() > 0.4) seqMatrix[hats[1]][s] = true; });
+        }
+
+        renderSequencer();
+        setStatus("Auto-generated groove from slice energy profile!", "#f59e0b");
+      }
+
+      // ============================================================
+      // Export 16-Step Loop to WAV via OfflineAudioContext
+      // ============================================================
+      async function exportWav() {
+        if (!originalBuffer) {
+          setStatus("Load audio or Demo Breakbeat before exporting.", "#f59e0b");
+          return;
+        }
+        setStatus("Rendering 16-step sequence to WAV...", "#06b6d4");
+        const sr = 44100;
+        const stepSec = 60 / bpm / 4;
+        const totalDur = stepSec * STEPS + 0.5;
+        const offline = new OfflineAudioContext(2, Math.floor(sr * totalDur), sr);
+
+        for (let c = 0; c < STEPS; c++) {
+          const swingSec = (c % 2 === 1) ? stepSec * (swingPct / 100) * 0.5 : 0;
+          const time = c * stepSec + swingSec;
+          for (let r = 0; r < 16; r++) {
+            if (seqMatrix[r][c]) {
+              triggerPad(r, time, offline, offline.destination);
+            }
+          }
+        }
+
+        const rendered = await offline.startRendering();
+        const blob = encodeWav(rendered);
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `StemChop_MPC_${bpm}BPM.wav`;
+        a.click();
+        URL.revokeObjectURL(url);
+        setStatus(`Exported StemChop_MPC_${bpm}BPM.wav!`, "#10b981");
+      }
+
+      function encodeWav(buffer) {
+        const ch = buffer.numberOfChannels;
+        const len = buffer.length * ch * 2 + 44;
+        const ab = new ArrayBuffer(len);
+        const view = new DataView(ab);
+        const ws = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+
+        ws(0, "RIFF");
+        view.setUint32(4, len - 8, true);
+        ws(8, "WAVE");
+        ws(12, "fmt ");
+        view.setUint32(16, 16, true);
+        view.setUint16(20, 1, true);
+        view.setUint16(22, ch, true);
+        view.setUint32(24, buffer.sampleRate, true);
+        view.setUint32(28, buffer.sampleRate * ch * 2, true);
+        view.setUint16(32, ch * 2, true);
+        view.setUint16(34, 16, true);
+        ws(36, "data");
+        view.setUint32(40, len - 44, true);
+
+        const data = Array.from({ length: ch }, (_, i) => buffer.getChannelData(i));
+        let off = 44;
+        for (let i = 0; i < buffer.length; i++) {
+          for (let c = 0; c < ch; c++) {
+            const s = Math.max(-1, Math.min(1, data[c][i]));
+            view.setInt16(off, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+            off += 2;
+          }
+        }
+        return new Blob([view], { type: "audio/wav" });
+      }
+
+      // ============================================================
+      // Event Bindings
+      // ============================================================
+      $("masterVol").addEventListener("input", (e) => {
+        const v = parseFloat(e.target.value);
+        $("masterVolVal").textContent = `${Math.round(v * 100)}%`;
+        if (masterGain) masterGain.gain.value = v;
+      });
+
+      $("loadDemoBtn").addEventListener("click", loadDemoBreakbeat);
+      $("ytDemoBtn").addEventListener("click", loadDemoBreakbeat);
+      $("autoSliceBtn").addEventListener("click", autoSliceAndAssign);
+      $("sensSlider").addEventListener("input", (e) => {
+        $("sensVal").textContent = `${e.target.value}%`;
+      });
+
+      $("resetStemsBtn").addEventListener("click", () => {
+        stems.forEach((s) => { s.vol = 1.0; s.mute = false; s.solo = false; });
+        renderStems();
+        setStatus("4-band stem filter bank reset.", "#06b6d4");
+      });
+
+      $("padVolSlider").addEventListener("input", (e) => {
+        pads[selectedPad].vol = parseFloat(e.target.value);
+        $("padVolVal").textContent = `${Math.round(pads[selectedPad].vol * 100)}%`;
+      });
+      $("padPitchSlider").addEventListener("input", (e) => {
+        pads[selectedPad].pitch = parseFloat(e.target.value);
+        const st = Math.round(12 * Math.log2(pads[selectedPad].pitch));
+        $("padPitchVal").textContent = `${st >= 0 ? "+" : ""}${st}st`;
+      });
+      $("padDecaySlider").addEventListener("input", (e) => {
+        pads[selectedPad].decay = parseFloat(e.target.value);
+        $("padDecayVal").textContent = `${Math.round(pads[selectedPad].decay * 100)}%`;
+      });
+
+      $("chokeBtn").addEventListener("click", () => {
+        pads[selectedPad].choke = !pads[selectedPad].choke;
+        renderPads();
+      });
+      $("nudgeModeBtn").addEventListener("click", () => {
+        nudgeMode = !nudgeMode;
+        updateInspector();
+      });
+
+      // Drag & Drop File Upload
+      const dropZone = $("dropZone");
+      const fileInput = $("fileInput");
+      $("browseBtn").addEventListener("click", (e) => { e.stopPropagation(); fileInput.click(); });
+      dropZone.addEventListener("click", () => fileInput.click());
+      fileInput.addEventListener("change", (e) => loadAudioFile(e.target.files[0]));
+      ["dragenter", "dragover"].forEach((evt) => {
+        dropZone.addEventListener(evt, (e) => { e.preventDefault(); dropZone.classList.add("drag-over"); });
+      });
+      ["dragleave", "drop"].forEach((evt) => {
+        dropZone.addEventListener(evt, (e) => { e.preventDefault(); dropZone.classList.remove("drag-over"); });
+      });
+      dropZone.addEventListener("drop", (e) => {
+        const file = e.dataTransfer.files[0];
+        if (file) loadAudioFile(file);
+      });
+
+      // Sequencer Events
+      $("seqPlayBtn").addEventListener("click", startSequencer);
+      $("seqStopBtn").addEventListener("click", stopSequencer);
+      $("autoGrooveBtn").addEventListener("click", autoGenerateLoop);
+      $("seqViewToggleBtn").addEventListener("click", () => {
+        singlePadSeqView = !singlePadSeqView;
+        $("seqViewToggleBtn").textContent = singlePadSeqView ? "View: Selected Pad" : "View: 8 Pads";
+        renderSequencer();
+      });
+      $("seqClearBtn").addEventListener("click", () => {
+        seqMatrix = Array.from({ length: 16 }, () => Array(STEPS).fill(false));
+        renderSequencer();
+        setStatus("Sequencer cleared.", "#06b6d4");
+      });
+      $("bpmSlider").addEventListener("input", (e) => {
+        bpm = +e.target.value;
+        $("bpmVal").textContent = bpm;
+      });
+      $("swingSlider").addEventListener("input", (e) => {
+        swingPct = +e.target.value;
+        $("swingVal").textContent = `${swingPct}%`;
+      });
+      $("exportWavBtn").addEventListener("click", exportWav);
+
+      // Keyboard pad playing
+      window.addEventListener("keydown", (e) => {
+        if (["INPUT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
+        const idx = padKeys.indexOf(e.key.toUpperCase());
+        if (idx !== -1 && !e.repeat) {
+          selectPad(idx);
+          triggerPad(idx);
+        }
+      });
+
+      window.addEventListener("resize", () => drawWaveform(-1));
+
+      // Init
+      renderStems();
+      renderPads();
+      renderSequencer();
+      drawWaveform(-1);
+    })();
+  </script>
+</body>
+</html>
